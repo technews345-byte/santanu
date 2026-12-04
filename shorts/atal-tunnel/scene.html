@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<title>Atal Tunnel short</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; font-family: "Inter Display", "DejaVu Sans", sans-serif; }
+  #sky { position: absolute; inset: 0; }
+  canvas { position: absolute; inset: 0; }
+  .ov { position: absolute; left: 0; right: 0; text-align: center; color: #fff; font-weight: 900; pointer-events: none; }
+  .stroke { -webkit-text-stroke: 10px #000; paint-order: stroke fill; text-shadow: 0 8px 24px rgba(0,0,0,.55); }
+  #caption { top: 1270px; font-size: 76px; line-height: 1.12; padding: 0 70px; letter-spacing: -1px; }
+  #caption .w { opacity: .97; }
+  #caption .on { color: #ffd23f; }
+  #big { top: 300px; font-size: 170px; line-height: 1; letter-spacing: -4px; }
+  #sub { top: 490px; font-size: 64px; letter-spacing: -1px; }
+  #badge { top: 640px; font-size: 92px; letter-spacing: -2px; }
+  .label { position: absolute; transform: translate(-50%, -50%); color: #fff; font-weight: 900; font-size: 44px; white-space: nowrap;
+           background: rgba(0,0,0,.55); padding: 10px 22px; border-radius: 14px; border: 3px solid rgba(255,255,255,.85); letter-spacing: 1px; }
+  .label.hot { background: #ff7a00; border-color: #fff; }
+  .label.green { background: #12a150; border-color: #fff; }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); }
+  #tricolor { position: absolute; left: 240px; width: 600px; height: 18px; top: 640px; border-radius: 9px; opacity: 0;
+              background: linear-gradient(90deg, #ff9933 0 33.3%, #ffffff 33.3% 66.6%, #138808 66.6% 100%); }
+  #follow { top: 1630px; font-size: 52px; color: #fff; }
+</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js" } }</script>
+</head>
+<body>
+<div id="stage">
+  <div id="sky"></div>
+  <div id="labels"></div>
+  <div id="vignette"></div>
+  <div id="big" class="ov stroke"></div>
+  <div id="sub" class="ov stroke"></div>
+  <div id="badge" class="ov stroke"></div>
+  <div id="tricolor"></div>
+  <div id="caption" class="ov stroke"></div>
+  <div id="follow" class="ov stroke"></div>
+  <div id="flash"></div>
+</div>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>
