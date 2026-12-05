@@ -1,0 +1,53 @@
+# Builds the PriceRaahi Android app and uploads the installable debug APK as a build artifact.
+# Manual runs (Actions → PriceRaahi APK → Run workflow) and pushes to main also publish it as a GitHub Release,
+# giving a direct phone download link: .../releases/latest/download/PriceRaahi.apk
+name: PriceRaahi APK
+
+on:
+  push:
+    paths: ['PriceRaahi/**', '.github/workflows/priceraahi-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # only used by the release step
+
+concurrency:
+  group: priceraahi-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: PriceRaahi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+      - name: Collect APK
+        run: |
+          mkdir -p ../apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../apk/PriceRaahi-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PriceRaahi-apk-${{ github.run_number }}
+          path: apk/*.apk
+          retention-days: 30
+      - name: Publish release
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp ../apk/PriceRaahi-${{ github.run_number }}.apk ../apk/PriceRaahi.apk
+          gh release create "priceraahi-v1.0.${{ github.run_number }}" ../apk/PriceRaahi.apk --target "${{ github.sha }}" \
+            --title "PriceRaahi 1.0 (build ${{ github.run_number }})" \
+            --notes "Debug build for testing. Download PriceRaahi.apk on the phone, open it and allow installing from this source."
