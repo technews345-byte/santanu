@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">PriceRaahi</string>
+    <string name="share_label">Track price with PriceRaahi</string>
+    <string name="accessibility_label">PriceRaahi price reader</string>
+    <string name="accessibility_description">Lets the PriceRaahi bubble read the price on the product page you are viewing. It only notes which app is open (to show the bubble in shopping apps) and reads screen text only when you tap the bubble in Amazon, Flipkart, Myntra, Meesho, AJIO, Tata CLiQ, Nykaa or a browser showing a supported store. It never reads passwords or payment details, never taps or types, and never records the screen.</string>
+</resources>

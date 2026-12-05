@@ -1,6 +1,8 @@
-# Builds the PriceRaahi Android app and uploads the installable debug APK as a build artifact.
-# Manual runs, pushes to main and pushes to the ccr-22f4afe9-5n8h1y branch also publish it as a GitHub pre-release
-# with a direct phone download link. It is never marked "latest", so other apps' .../releases/latest/... links keep working.
+# PriceRaahi: build, verify, test on emulators, then publish the APK.
+# The APK is only published if the unit tests, APK verification and device tests on Android 12-15 all pass.
+# Optional secrets for a signed release APK: PRICERAAHI_KEYSTORE_BASE64, PRICERAAHI_KEYSTORE_PASSWORD,
+# PRICERAAHI_KEY_ALIAS, PRICERAAHI_KEY_PASSWORD. Optional variable: PRICERAAHI_SERVER_URL (default price server).
+# Releases are pre-releases and never marked "latest", so other apps' releases/latest links keep working.
 name: PriceRaahi APK
 
 on:
@@ -9,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # only used by the release step
+  contents: write   # release step only
 
 concurrency:
   group: priceraahi-${{ github.ref }}
@@ -19,35 +21,110 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: PriceRaahi
+    defaults: { run: { working-directory: PriceRaahi/android } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+        with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Collect APK
+      - name: Check no secrets are committed
         run: |
-          mkdir -p ../apk
-          cp app/build/outputs/apk/debug/app-debug.apk ../apk/PriceRaahi-${{ github.run_number }}.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: PriceRaahi-apk-${{ github.run_number }}
-          path: apk/*.apk
-          retention-days: 30
-      - name: Publish release
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-22f4afe9-5n8h1y'))
+          if grep -rnE "AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC )?PRIVATE KEY" app/src ../backend --include=*.kt --include=*.py --include=*.xml --include=*.json; then
+            echo "::error::A key or credential appears to be committed."; exit 1
+          fi
+      - name: Prepare release signing key
+        env: { KEYSTORE_B64: "${{ secrets.PRICERAAHI_KEYSTORE_BASE64 }}" }
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"; echo "PRICERAAHI_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"; fi
+      - name: Unit tests and build
         env:
-          GH_TOKEN: ${{ github.token }}
+          PRICERAAHI_VERSION_CODE: ${{ github.run_number }}
+          PRICERAAHI_SERVER_URL: ${{ vars.PRICERAAHI_SERVER_URL }}
+          PRICERAAHI_KEYSTORE_PASSWORD: ${{ secrets.PRICERAAHI_KEYSTORE_PASSWORD }}
+          PRICERAAHI_KEY_ALIAS: ${{ secrets.PRICERAAHI_KEY_ALIAS }}
+          PRICERAAHI_KEY_PASSWORD: ${{ secrets.PRICERAAHI_KEY_PASSWORD }}
         run: |
-          cp ../apk/PriceRaahi-${{ github.run_number }}.apk ../apk/PriceRaahi.apk
-          gh release create "priceraahi-v1.0.${{ github.run_number }}" ../apk/PriceRaahi.apk --target "${{ github.sha }}" --prerelease --latest=false \
-            --title "PriceRaahi 1.0 (build ${{ github.run_number }})" \
-            --notes "Debug build for testing. Download PriceRaahi.apk on the phone, open it and allow installing from this source."
+          tasks="testDebugUnitTest assembleDebug assembleDebugAndroidTest"
+          [ -n "${PRICERAAHI_KEYSTORE_FILE:-}" ] && tasks="$tasks assembleRelease"
+          ./gradlew --no-daemon $tasks
+      - name: Verify APK (exists, not empty, signature, package name)
+        run: |
+          mkdir -p ../../apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../../apk/PriceRaahi-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../../apk/PriceRaahi-debug-androidTest.apk
+          [ -f app/build/outputs/apk/release/app-release.apk ] && cp app/build/outputs/apk/release/app-release.apk ../../apk/PriceRaahi-release.apk || true
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in ../../apk/PriceRaahi-debug.apk ../../apk/PriceRaahi-release.apk; do
+            [ -f "$f" ] || continue
+            size=$(stat -c %s "$f"); echo "$f: $size bytes"; [ "$size" -gt 1000000 ] || { echo "::error::$f is too small"; exit 1; }
+            "$BT/apksigner" verify --verbose --print-certs "$f" | tee -a ../../apk/verification.txt
+            "$BT/aapt2" dump badging "$f" | head -3 | tee -a ../../apk/verification.txt
+            "$BT/aapt2" dump badging "$f" | grep -q "package: name='com.priceraahi.app'" || { echo "::error::wrong package name"; exit 1; }
+          done
+          (cd ../../apk && sha256sum *.apk | tee SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with: { name: priceraahi-apk, path: apk/, retention-days: 30 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: unit-test-reports, path: PriceRaahi/android/app/build/reports/, retention-days: 7 }
+
+  device-test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 31, target: google_apis, experimental: false }   # Android 12
+          - { api: 33, target: google_apis, experimental: false }   # Android 13
+          - { api: 34, target: google_apis, experimental: false }   # Android 14
+          - { api: 35, target: google_apis, experimental: false }   # Android 15
+          - { api: 36, target: google_apis, experimental: true }    # Android 16 (image availability varies)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: priceraahi-apk, path: apk }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install, launch and run instrumented tests on Android API ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash PriceRaahi/android/scripts/device-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-test-api${{ matrix.api }}
+          path: |
+            dashboard.png
+            instrument.txt
+            launch.txt
+            logcat.txt
+          retention-days: 14
+
+  release:
+    needs: [build, device-test]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-22f4afe9-5n8h1y'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: priceraahi-apk, path: apk }
+      - name: Publish pre-release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          cp apk/PriceRaahi-debug.apk apk/PriceRaahi.apk
+          git archive --format=zip -o apk/PriceRaahi-source.zip HEAD PriceRaahi .github/workflows/priceraahi-apk.yml
+          files="apk/PriceRaahi.apk apk/PriceRaahi-source.zip apk/SHA256SUMS.txt apk/verification.txt"
+          [ -f apk/PriceRaahi-release.apk ] && files="$files apk/PriceRaahi-release.apk"
+          gh release create "priceraahi-v1.1.${{ github.run_number }}" $files --target "${{ github.sha }}" --prerelease --latest=false \
+            --title "PriceRaahi 1.1 (build ${{ github.run_number }})" \
+            --notes "Debug APK, tested on Android 12-15 emulators (install, launch, floating bubble, tracking, alerts). Download PriceRaahi.apk on your phone, open it and allow installing from this source. Source code: PriceRaahi-source.zip."

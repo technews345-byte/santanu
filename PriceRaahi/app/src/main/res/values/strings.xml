@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">PriceRaahi</string>
-    <string name="accessibility_description">Detects supported shopping product links (Amazon, Flipkart, Myntra, Meesho, AJIO) so PriceRaahi can offer to track them. It only reads link text in those apps; it never taps, types, or reads passwords or payment details.</string>
-</resources>
