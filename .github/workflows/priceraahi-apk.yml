@@ -1,6 +1,6 @@
 # Builds the PriceRaahi Android app and uploads the installable debug APK as a build artifact.
-# Manual runs (Actions → PriceRaahi APK → Run workflow) and pushes to main also publish it as a GitHub Release,
-# giving a direct phone download link: .../releases/latest/download/PriceRaahi.apk
+# Manual runs, pushes to main and pushes to the ccr-22f4afe9-5n8h1y branch also publish it as a GitHub pre-release
+# with a direct phone download link. It is never marked "latest", so other apps' .../releases/latest/... links keep working.
 name: PriceRaahi APK
 
 on:
@@ -43,11 +43,11 @@ jobs:
           path: apk/*.apk
           retention-days: 30
       - name: Publish release
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-22f4afe9-5n8h1y'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp ../apk/PriceRaahi-${{ github.run_number }}.apk ../apk/PriceRaahi.apk
-          gh release create "priceraahi-v1.0.${{ github.run_number }}" ../apk/PriceRaahi.apk --target "${{ github.sha }}" \
+          gh release create "priceraahi-v1.0.${{ github.run_number }}" ../apk/PriceRaahi.apk --target "${{ github.sha }}" --prerelease --latest=false \
             --title "PriceRaahi 1.0 (build ${{ github.run_number }})" \
             --notes "Debug build for testing. Download PriceRaahi.apk on the phone, open it and allow installing from this source."
