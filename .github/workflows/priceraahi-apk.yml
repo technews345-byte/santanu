@@ -1,5 +1,5 @@
 # PriceRaahi: build, verify, test on emulators, then publish the APK.
-# The APK is only published if the unit tests, APK verification and device tests on Android 12-15 all pass.
+# The APK is only published if the unit tests, APK verification, backend tests and device tests on Android 12-15 all pass.
 # Optional secrets for a signed release APK: PRICERAAHI_KEYSTORE_BASE64, PRICERAAHI_KEYSTORE_PASSWORD,
 # PRICERAAHI_KEY_ALIAS, PRICERAAHI_KEY_PASSWORD. Optional variable: PRICERAAHI_SERVER_URL (default price server).
 # Releases are pre-releases and never marked "latest", so other apps' releases/latest links keep working.
@@ -68,6 +68,33 @@ jobs:
         if: always()
         with: { name: unit-test-reports, path: PriceRaahi/android/app/build/reports/, retention-days: 7 }
 
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: PriceRaahi/backend } }
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: priceraahi_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: PriceRaahi/backend/requirements*.txt }
+      - run: pip install -r requirements-dev.txt
+      - name: Migrations (upgrade, downgrade, upgrade) on PostgreSQL
+        env: { DATABASE_URL: "postgresql+psycopg://postgres:test@localhost:5432/priceraahi_test" }
+        run: alembic upgrade head && alembic downgrade base && alembic upgrade head
+      - name: Tests on PostgreSQL + Redis
+        env: { TEST_DATABASE_URL: "postgresql+psycopg://postgres:test@localhost:5432/priceraahi_test", TEST_REDIS_URL: "redis://localhost:6379/0" }
+        run: python -m pytest -q
+      - name: Tests on SQLite
+        run: python -m pytest -q
+
   device-test:
     needs: build
     runs-on: ubuntu-latest
@@ -111,7 +138,7 @@ jobs:
           retention-days: 14
 
   release:
-    needs: [build, device-test]
+    needs: [build, backend, device-test]
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/ccr-22f4afe9-5n8h1y'))
     runs-on: ubuntu-latest
     steps:

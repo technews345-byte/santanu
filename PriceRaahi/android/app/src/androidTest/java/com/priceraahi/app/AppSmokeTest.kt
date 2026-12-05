@@ -4,7 +4,11 @@ import android.Manifest
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
@@ -25,9 +29,15 @@ class AppSmokeTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(notifications).around(compose)
 
     @Test fun dashboardLaunches() {
-        compose.onNodeWithText("Shop Smart. Track Prices. Save More.").assertExists()
-        compose.onNodeWithText("Floating assistant", substring = true, ignoreCase = true).assertExists()
-        compose.onNodeWithText("Add product link").assertExists()
+        compose.onNodeWithText("Shop Smart. Track Prices. Save More.").assertIsDisplayed()
+        // The dashboard is a lazy list: items below the fold exist only once scrolled to.
+        val list = compose.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("Add product link"))
+        compose.onNodeWithText("Add product link").assertIsDisplayed()
+        list.performScrollToNode(hasText("FLOATING ASSISTANT"))
+        compose.onNodeWithText("FLOATING ASSISTANT").assertIsDisplayed()
+        compose.onNodeWithText("Home").assertIsDisplayed()
+        compose.onNodeWithText("Profile").assertIsDisplayed()
     }
 
     @Test fun floatingBubbleAppearsAfterOverlayPermission() {
