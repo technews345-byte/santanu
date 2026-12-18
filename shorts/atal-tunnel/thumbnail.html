@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Atal Tunnel thumbnail</title>
+<style>
+  html,body{margin:0;overflow:hidden;background:#050B2E;font-family:"Inter Display","DejaVu Sans",sans-serif}
+  .stage{position:relative;overflow:hidden}
+  .bg{position:absolute;object-fit:cover}
+  .shade{position:absolute;inset:0}
+  .t{position:absolute;color:#fff;font-weight:900;letter-spacing:-2px;line-height:.92;-webkit-text-stroke:8px #000;paint-order:stroke fill;text-shadow:0 10px 30px rgba(0,0,0,.6)}
+  .y{color:#FFD23F}
+  .chip{position:absolute;font-weight:900;color:#fff;background:#E53935;border:5px solid #fff;border-radius:18px;padding:10px 26px;letter-spacing:1px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .chip.blue{background:#0A3CFF}
+  .flag{position:absolute;border-radius:10px;background:linear-gradient(90deg,#FF9933 0 33.3%,#fff 33.3% 66.6%,#138808 66.6% 100%);box-shadow:0 6px 18px rgba(0,0,0,.5)}
+  .ring{position:absolute;border:10px solid #FFD23F;border-radius:50%;box-shadow:0 0 40px #FFD23F, inset 0 0 30px rgba(255,210,63,.6)}
+  .arrow{position:absolute;width:0;height:0}
+</style></head>
+<body>
+<div id="root"></div>
+<script>
+const wide = new URLSearchParams(location.search).get('layout') !== 'tall';
+const root = document.getElementById('root');
+if (wide) {
+  // 1280x720: sliced mountain with the glowing tunnel on the right, text on the left.
+  root.innerHTML = `
+  <div class="stage" style="width:1280px;height:720px">
+    <img class="bg" src="build/bg-cutaway.png" style="width:1280px;height:2276px;left:160px;top:-760px">
+    <div class="shade" style="background:linear-gradient(90deg,rgba(5,11,46,.97) 0%,rgba(5,11,46,.85) 34%,rgba(5,11,46,0) 62%)"></div>
+    <div class="chip" style="left:44px;top:42px;font-size:40px">6 MAHINE BAND</div>
+    <div class="t" style="left:40px;top:150px;font-size:150px">9 KM<br><span class="y">KA RAAZ</span></div>
+    <div class="t" style="left:44px;top:470px;font-size:54px;letter-spacing:-1px;-webkit-text-stroke:6px #000">Barf bhi nahi rok paayi</div>
+    <div class="flag" style="left:46px;top:560px;width:300px;height:16px"></div>
+    <div class="chip blue" style="left:44px;top:608px;font-size:30px">ATAL TUNNEL · 3,000 m</div>
+    <div class="ring" style="left:770px;top:452px;width:470px;height:146px"></div>
+    <div class="chip" style="left:860px;top:618px;font-size:28px;background:#FFD23F;color:#000;border-color:#000">PAHAAD KE ANDAR</div>
+  </div>`;
+} else {
+  // 1080x1920 Shorts cover: snow-blocked pass on top, the tunnel inside the mountain below.
+  root.innerHTML = `
+  <div class="stage" style="width:1080px;height:1920px">
+    <img class="bg" src="build/bg-snow.png" style="width:1080px;height:1920px;left:0;top:-430px">
+    <img class="bg" src="build/bg-cutaway.png" style="width:1080px;height:1920px;left:0;top:330px;clip-path:inset(620px 0 0 0)">
+    <div class="shade" style="background:linear-gradient(180deg,rgba(5,11,46,.55) 0%,rgba(5,11,46,0) 22%,rgba(5,11,46,0) 70%,rgba(5,11,46,.9) 100%)"></div>
+    <div style="position:absolute;left:0;right:0;top:930px;height:10px;background:#FFD23F;box-shadow:0 0 30px #FFD23F"></div>
+    <div class="chip" style="left:50%;transform:translateX(-50%);top:110px;font-size:58px;white-space:nowrap">6 MAHINE BAND</div>
+    <div class="t" style="left:0;right:0;text-align:center;top:250px;font-size:120px">BARF NE<br>RAASTA ROKA</div>
+    <div class="t" style="left:0;right:0;text-align:center;top:1010px;font-size:110px">PHIR BHARAT NE<br><span class="y">PAHAAD KE ANDAR</span></div>
+    <div class="ring" style="left:70px;top:1330px;width:940px;height:170px"></div>
+    <div class="t" style="left:0;right:0;text-align:center;top:1660px;font-size:150px"><span class="y">9 KM</span> KA RAAZ</div>
+    <div class="flag" style="left:340px;top:1840px;width:400px;height:20px"></div>
+  </div>`;
+}
+</script>
+</body></html>
