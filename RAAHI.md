@@ -44,6 +44,7 @@ The mark is a sculpted **R** with a bright silver-white finish and cyan/violet h
 - Open expense, income, budget and receipt-scan actions from the home screen.
 - Review monthly, today and this-week spending, remaining budget, recent transactions and available spending tips.
 - Expand key cards to see a detailed overview.
+- See today's festival under the greeting, as in "Happy Magh Bihu", or the next one within a month.
 
 ### Transactions and accounts
 
@@ -61,16 +62,17 @@ Analytics offers week, month and year views, a category donut, ranked category b
 
 ### Scan receipts
 
-Use the camera or choose a photo, crop or rotate it, and extract text on supported native builds. Raahi attempts to identify the total, date, merchant and category, then opens an editable expense form. **Review the result before saving:** receipt parsing can be inaccurate. OCR runs locally on supported Android/iOS devices; it is unavailable on web. Receipt image files are local and are not backed up by the current transaction-sync implementation.
+Use the camera or choose a photo, crop or rotate it, and extract text on supported native builds. Raahi attempts to identify the total, date, merchant and category, then opens an editable expense form. **Review the result before saving:** receipt parsing can be inaccurate. OCR runs locally on supported Android/iOS devices; it is unavailable on web. Receipt photos are copied into the app's own storage when an entry is saved, up to 10 per entry. They stay on the phone and are not backed up by the current transaction-sync implementation.
 
 ### Notifications, reports and security
 
 - **Notifications:** a single on/off switch in Settings controls supported local reminders. The default reminder time is 8:30 p.m. in device-local time; existing saved reminder preferences are retained. Delivery depends on phone permission and operating-system scheduling.
+- **Holiday greetings:** a 9 a.m. notification on festivals, holidays and Sundays, under the same switch. Assamese days include Uruka, Magh, Bohag and Kati Bihu, Me-Dam-Me-Phi, Ali-Aye-Ligang, Lachit Divas and Asom Divas. Festivals that move each year are listed for 2027, and the Eid dates can shift by a day with the moon.
 - **Excel:** export transaction rows to `.xlsx`, including amounts, dates, categories, accounts and notes.
 - **PDF:** create a formatted report with summaries and up to the 500 most recent transaction rows; use Excel for the full exported row set.
-- **Biometric lock:** use supported device authentication and re-lock the app when it goes to the background. When authentication is required, the real lock appears after the opening screen.
-- **Cloud:** guest use remains available. Optional Google sign-in and sync depend on Firebase/OAuth setup and connectivity. Sign-out keeps local records.
-- **Advertising:** app-open ads are implemented in native builds. The former ad-support section is no longer shown in Settings.
+- **Biometric lock:** use supported device authentication and re-lock the app when it goes to the background. When authentication is required, the real lock appears after the opening screen. Turning the lock off also needs authentication, and on Android Raahi is blank in the recent-apps preview while the lock is on.
+- **Cloud:** guest use remains available. Optional Google sign-in and sync depend on Firebase/OAuth setup and connectivity. Sign-out keeps local records and warns when some changes are not backed up yet.
+- **Advertising:** native builds show a banner at the end of Home and a full-screen ad after saving a transaction, at most once every 3 minutes. There are no ads when opening the app.
 
 The ledger is local-first, but biometric locking is an app-access control: the database is not configured with SQLCipher and the project does not claim end-to-end encryption. Review [security guidance](https://github.com/technews345-byte/santanu/blob/claude/expense-budget-app-vdww3s/SECURITY.md) before distributing or changing authentication and sync behavior.
 
@@ -79,6 +81,22 @@ The ledger is local-first, but biometric locking is an app-access control: the d
 Raahi uses a **dark-only** blue gradient with cyan and violet glows, rounded frosted-style cards, soft borders and a floating five-tab dock. Category symbols share one clean outline style across Budgets, entry forms, Activity and Analytics. The balance card and primary controls carry the strongest glass treatment; activity rows are simpler for readability. SF/system fonts are used on iOS, with Inter on Android and web. Native-driven springs, press feedback and supported haptics provide a responsive feel. Reduce Motion is supported by the updated navigation and loading screen. Actual appearance, performance and haptics depend on the device.
 
 ## Latest updates
+
+### 25 December 2026 — Holidays, safer backup, smoother (1.0.4)
+
+- **Holiday greetings** as a 9 a.m. notification and on Home, including Assamese festivals.
+- **New phone or reinstall:** signing in no longer replaces backed-up Cash and Bank accounts and default categories with blank ones, or brings back defaults you deleted.
+- **Changing Google account:** the new account starts with the default accounts and categories, and backs up properly.
+- **After deleting your account,** entries kept on the phone stay when you sign in again.
+- **Smoother:** totals and date groups are worked out about 20 times faster with a large history (measured on a computer with 5,000 entries), and a backup no longer reloads every screen.
+
+### 10 November 2026 — Security and bug fixes (1.0.4)
+
+- Turning the app lock off needs your fingerprint, face or passcode, and nothing shows in the recent-apps preview while it is on.
+- "Link another method" is removed, so a second Google account can't replace the data on the phone by accident.
+- Receipt photos are kept in the app's own storage instead of the cache, which Android can empty.
+- Switching a budget between "every month" and "this month only" replaces the old budget.
+- Daily reminders are scheduled for the exact time you set, with the R logo as the notification icon.
 
 ### 1.0.4 — Consistent category icons
 
