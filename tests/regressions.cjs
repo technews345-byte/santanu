@@ -420,6 +420,11 @@ test('holidays: festivals beat a plain Sunday, fixed dates repeat every year, or
   assert.match(title(2027, 4, 14), /Bohag Bihu/);
   assert.match(title(2027, 10, 18), /Kati Bihu/);
   assert.match(title(2029, 12, 2), /Asom Divas/);
+  const greeting = (y, m, d) => holidayOn(new Date(y, m - 1, d)).greeting;
+  assert.equal(greeting(2027, 1, 15), 'Happy Magh Bihu 🔥');
+  assert.equal(greeting(2026, 12, 25), 'Merry Christmas 🎄');
+  assert.equal(greeting(2027, 3, 26), 'It’s Good Friday ✝️'); // not a "happy" day
+  assert.equal(greeting(2027, 11, 24), 'It’s Lachit Divas ⚔️');
   assert.equal(nextFestival(new Date(2027, 0, 2)).holiday.name, 'Uruka');
   assert.equal(nextFestival(new Date(2027, 5, 21)), null); // nothing within a month, though Sundays pass
   assert.equal(title(2028, 1, 15), null); // moving dates are never guessed

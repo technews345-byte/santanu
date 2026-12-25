@@ -102,9 +102,9 @@ export default function DashboardScreen() {
   const tagline = useMemo(() => {
     const now = new Date();
     const holiday = holidayOn(now);
-    if (holiday) return holiday.title;
+    if (holiday) return { text: holiday.greeting, isToday: true };
     const next = nextFestival(now);
-    return next ? `Next: ${next.holiday.name} · ${format(next.date, 'EEE, d MMM')}` : 'Track. Plan. Save. Live Better.';
+    return { text: next ? `Next: ${next.holiday.name} · ${format(next.date, 'EEE, d MMM')}` : 'Track. Plan. Save. Live Better.', isToday: false };
   }, [today]);
   const { start, end } = useMemo(() => periodInterval(period), [period, today]);
   const periodTxns = useMemo(() => transactionsInRange(scoped, start, end), [scoped, start, end]);
@@ -174,7 +174,7 @@ export default function DashboardScreen() {
             </View>
             <Animated.View style={{ transform: [{ translateY: reduced ? 0 : scrollY.interpolate({ inputRange: [-100, 0, 220], outputRange: [-40, 0, 88], extrapolate: 'clamp' }) }] }}>
               <Text style={[styles.greeting, { color: theme.text }]}>{greeting(user)}</Text>
-              <Text style={[styles.tagline, { color: theme.textSecondary }]}>{tagline}</Text>
+              <Text style={[styles.tagline, { color: theme.textSecondary }, tagline.isToday && [styles.festival, { color: theme.text }]]}>{tagline.text}</Text>
             </Animated.View>
             <GlassPressable level="control" blur={false} borderRadius={24} style={styles.switcher}
               contentStyle={styles.switcherInner} onPress={() => setSwitcherOpen(true)} accessibilityLabel="Switch account">
@@ -790,6 +790,7 @@ const styles = StyleSheet.create({
   greetBlock: { flex: 1, paddingRight: spacing.sm },
   greeting: { fontSize: 30, fontWeight: '300', letterSpacing: -0.9, marginTop: 16 },
   tagline: { fontSize: fontSizes.xs, fontWeight: '500', marginTop: 2 },
+  festival: { fontSize: fontSizes.md, marginTop: 4 },
   headerBell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   detailButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

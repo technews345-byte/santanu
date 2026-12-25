@@ -12,7 +12,7 @@
 
 **New**
 - **Holiday greetings.** A 9 am notification says what day it is: "It's Magh Bihu", "It's Christmas", "It's Sunday". Assamese festivals and observances are included (Uruka, Magh, Bohag and Kati Bihu, Me-Dam-Me-Phi, Ali-Aye-Ligang, Lachit Divas, Asom Divas and more).
-- **The same on Home.** The line under the greeting shows today's festival, or the next one within a month.
+- **The same on Home.** "Happy Magh Bihu" appears under the greeting on the day, in larger text. On other days the line names the next festival within a month.
 
 **Data safety**
 - **New phone or reinstall.** Signing in no longer replaces your backed-up Cash and Bank accounts and default categories with blank ones, or brings back defaults you deleted.
