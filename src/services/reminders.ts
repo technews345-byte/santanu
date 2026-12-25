@@ -3,10 +3,10 @@ import * as Notifications from 'expo-notifications';
 import { addDays } from 'date-fns/addDays';
 import { format } from 'date-fns/format';
 import { isSameDay } from 'date-fns/isSameDay';
-import { parseISO } from 'date-fns/parseISO';
 import { subDays } from 'date-fns/subDays';
 import { Category, Transaction } from '../types';
 import { ReminderSettings } from '../store/useReminderStore';
+import { holidayOn } from '../utils/holidays';
 import { reminderFor, reminderPool, SpendingFocus } from '../utils/messages';
 
 /**
@@ -27,7 +27,13 @@ const PREFIX = 'spendly-reminder-';
 // it means a new channel; the old, quieter one is removed.
 const CHANNEL = 'daily-reminders';
 const OLD_CHANNELS = ['reminders'];
+// Its own channel, so greetings can be silenced in the phone's settings alone.
+const HOLIDAY_CHANNEL = 'holidays';
 const DAYS_AHEAD = 14;
+// Greetings don't depend on what was entered, so they are set further ahead:
+// a festival still arrives when the app hasn't been opened for weeks.
+const HOLIDAY_DAYS_AHEAD = 60;
+const HOLIDAY_HOUR = 9;
 /** Tapping a reminder opens the expense form. */
 export const ADD_EXPENSE_ACTION = 'add-expense';
 
@@ -62,6 +68,12 @@ export async function configureNotifications(): Promise<void> {
       enableVibrate: true,
       vibrationPattern: [0, 180, 120, 180],
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    }).catch(() => {});
+    await Notifications.setNotificationChannelAsync(HOLIDAY_CHANNEL, {
+      name: 'Holidays and Sundays',
+      description: 'A morning greeting on festivals, holidays and Sundays',
+      importance: Notifications.AndroidImportance.DEFAULT,
+      sound: 'default',
     }).catch(() => {});
     for (const old of OLD_CHANNELS) await Notifications.deleteNotificationChannelAsync(old).catch(() => {});
   }
@@ -103,6 +115,8 @@ function spendingFocus(transactions: Transaction[], categories: Category[], now:
 }
 
 let queue: Promise<void> = Promise.resolve();
+// What is scheduled now, so an edit that changes nothing costs nothing.
+let lastPlan: string | null = null;
 
 /**
  * Brings the scheduled reminders in line with the settings and the data.
@@ -123,6 +137,12 @@ async function reschedule(
   transactions: Transaction[],
   categories: Category[]
 ): Promise<void> {
+  const allowed = settings.enabled && (await Notifications.getPermissionsAsync()).granted;
+  const plan = allowed ? planNotifications(settings, transactions, categories, new Date()) : [];
+  const signature = JSON.stringify(plan);
+  if (signature === lastPlan) return;
+  // Unknown until every step below has finished.
+  lastPlan = null;
   try {
     const scheduled = await Notifications.getAllScheduledNotificationsAsync();
     await Promise.all(
@@ -136,15 +156,30 @@ async function reschedule(
     // nothing else.
     await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
   }
-  if (!settings.enabled) return;
-  const permission = await Notifications.getPermissionsAsync();
-  if (!permission.granted) return;
-  await configureNotifications();
+  if (plan.length > 0) await configureNotifications();
+  for (const { identifier, channelId, at, title, body, action } of plan) {
+    await Notifications.scheduleNotificationAsync({
+      identifier,
+      content: { title, body, data: action ? { action } : {} },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId },
+    });
+  }
+  lastPlan = signature;
+}
 
-  const now = new Date();
+type Planned = { identifier: string; channelId: string; at: Date; title: string; body: string; action?: string };
+
+/** Every notification that should be waiting on the phone, as of `now`. */
+export function planNotifications(
+  settings: Pick<ReminderSettings, 'hour' | 'minute' | 'language'>,
+  transactions: Transaction[],
+  categories: Category[],
+  now: Date
+): Planned[] {
+  const plan: Planned[] = [];
   const pool = reminderPool(settings.language, spendingFocus(transactions, categories, now));
   // Anything entered today counts: the point is the habit, not the kind.
-  const trackedToday = transactions.some((t) => isSameDay(parseISO(t.date), now));
+  const trackedToday = transactions.some((t) => isSameDay(new Date(t.date), now));
 
   for (let d = 0; d < DAYS_AHEAD; d++) {
     const day = addDays(now, d);
@@ -152,16 +187,24 @@ async function reschedule(
     if (at <= now) continue;
     if (d === 0 && trackedToday) continue;
     const dayNumber = Math.floor((at.getTime() - at.getTimezoneOffset() * 60000) / 86400000);
-    await Notifications.scheduleNotificationAsync({
+    plan.push({
       identifier: PREFIX + format(at, 'yyyy-MM-dd'),
-      content: {
-        title: 'Raahi',
-        body: reminderFor(dayNumber, pool),
-        data: { action: ADD_EXPENSE_ACTION },
-      },
-      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
+      channelId: CHANNEL,
+      at,
+      title: 'Raahi',
+      body: reminderFor(dayNumber, pool),
+      action: ADD_EXPENSE_ACTION,
     });
   }
+
+  for (let d = 0; d < HOLIDAY_DAYS_AHEAD; d++) {
+    const day = addDays(now, d);
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), HOLIDAY_HOUR, 0, 0, 0);
+    const holiday = holidayOn(day);
+    if (!holiday || at <= now) continue;
+    plan.push({ identifier: `${PREFIX}holiday-${format(at, 'yyyy-MM-dd')}`, channelId: HOLIDAY_CHANNEL, at, title: holiday.title, body: holiday.body });
+  }
+  return plan;
 }
 
 /** Calls back when a reminder is tapped, including the one that opened the app. */

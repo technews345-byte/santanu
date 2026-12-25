@@ -1,6 +1,6 @@
 import { ActivityIndicator, View, Pressable } from 'react-native';
 import { Text } from '../theme/type';
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useMemo, useRef } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { NavigationContainer, DefaultTheme, DarkTheme, createNavigationContainerRef } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
@@ -22,7 +22,8 @@ import { onReminderTapped } from '../services/reminders';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-export function RootNavigator() {
+/** Memoized: the app shell redraws on every save, and the navigator has no part in that. */
+export const RootNavigator = memo(function RootNavigator() {
   const { theme } = useTheme();
   const reduced = useReducedMotion();
 
@@ -52,7 +53,7 @@ export function RootNavigator() {
   // steps aside and never asks again.
   const askToSignIn = ready && !restoring && !user && !guestAcknowledged;
 
-  const navTheme = {
+  const navTheme = useMemo(() => ({
     ...(theme.mode === 'dark' ? DarkTheme : DefaultTheme),
     colors: {
       ...(theme.mode === 'dark' ? DarkTheme.colors : DefaultTheme.colors),
@@ -62,7 +63,7 @@ export function RootNavigator() {
       border: theme.border,
       primary: theme.tint,
     },
-  };
+  }), [theme]);
 
   if (switchingAccount) {
     return (
@@ -113,4 +114,4 @@ export function RootNavigator() {
       </Stack.Navigator>
     </NavigationContainer>
   );
-}
+});

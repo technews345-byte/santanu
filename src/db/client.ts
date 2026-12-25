@@ -131,16 +131,29 @@ const DEFAULT_INVESTMENT_CATEGORIES = [
   { id: 'cat-inv-other', name: 'Other', color: '#94A3B8', icon: 'ellipsis-horizontal-outline' },
 ];
 
-async function seedIfEmpty(db: SQLite.SQLiteDatabase) {
+// Defaults carry the oldest possible change time, not the moment they were
+// written: sync keeps the newest copy, and a fresh install's untouched "Cash"
+// must never win over the one its owner renamed or gave an opening balance.
+const DEFAULTS_UPDATED_AT = '1970-01-01T00:00:00.000Z';
+
+/** Fills in whichever defaults are missing. Runs inside the caller's transaction. */
+export async function seedIfEmpty(db: SQLite.SQLiteDatabase) {
+  await addSyncColumns(db);
+  // Versions up to 1.0.4 could leave defaults with no change time, which the
+  // cloud rejects, and with them every later backup.
+  for (const table of ['accounts', 'categories']) {
+    await db.runAsync(`UPDATE ${table} SET updatedAt = ? WHERE updatedAt IS NULL`, [DEFAULTS_UPDATED_AT]);
+  }
+
   const accountCount = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM accounts');
   if ((accountCount?.count ?? 0) === 0) {
     const now = new Date().toISOString();
     for (let i = 0; i < DEFAULT_ACCOUNTS.length; i++) {
       const a = DEFAULT_ACCOUNTS[i];
       await db.runAsync(
-        `INSERT INTO accounts (id, name, type, color, icon, initialBalance, currency, archived, sortOrder, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, 'INR', 0, ?, ?)`,
-        [a.id, a.name, a.type, a.color, a.icon, a.initialBalance, i, now]
+        `INSERT INTO accounts (id, name, type, color, icon, initialBalance, currency, archived, sortOrder, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, 'INR', 0, ?, ?, ?)`,
+        [a.id, a.name, a.type, a.color, a.icon, a.initialBalance, i, now, DEFAULTS_UPDATED_AT]
       );
     }
   }
@@ -153,7 +166,6 @@ async function seedIfEmpty(db: SQLite.SQLiteDatabase) {
 
   await addExpenseCategories(db, 'add-loan-emi-insurance', ADDED_EXPENSE_CATEGORIES);
   await addExpenseCategories(db, 'add-credit-card', CREDIT_CARD_CATEGORY);
-  await addSyncColumns(db);
   await moveOtherLast(db);
 }
 
@@ -174,11 +186,11 @@ async function moveOtherLast(db: SQLite.SQLiteDatabase) {
         [type, id]
       );
       if (row?.max === null || row?.max === undefined) continue;
-      await db.runAsync('UPDATE categories SET sortOrder = ?, updatedAt = ?, dirty = 1 WHERE id = ?', [
-        row.max + 1,
-        now,
-        id,
-      ]);
+      // Already last (every fresh install): left alone, so it isn't stamped as an edit.
+      await db.runAsync(
+        'UPDATE categories SET sortOrder = ?, updatedAt = ?, dirty = 1 WHERE id = ? AND sortOrder <= ?',
+        [row.max + 1, now, id, row.max]
+      );
     }
   });
 }
@@ -222,9 +234,9 @@ async function addExpenseCategories(
     let order = (row?.max ?? -1) + 1;
     for (const c of categories) {
       await db.runAsync(
-        `INSERT OR IGNORE INTO categories (id, name, type, color, icon, archived, sortOrder)
-         VALUES (?, ?, 'expense', ?, ?, 0, ?)`,
-        [c.id, c.name, c.color, c.icon, order++]
+        `INSERT OR IGNORE INTO categories (id, name, type, color, icon, archived, sortOrder, createdAt, updatedAt)
+         VALUES (?, ?, 'expense', ?, ?, 0, ?, ?, ?)`,
+        [c.id, c.name, c.color, c.icon, order++, new Date().toISOString(), DEFAULTS_UPDATED_AT]
       );
     }
   });
@@ -252,8 +264,9 @@ async function seedCategoryType(
   let order = 0;
   for (const c of defaults) {
     await db.runAsync(
-      `INSERT INTO categories (id, name, type, color, icon, archived, sortOrder) VALUES (?, ?, ?, ?, ?, 0, ?)`,
-      [c.id, c.name, type, c.color, c.icon, order++]
+      `INSERT INTO categories (id, name, type, color, icon, archived, sortOrder, createdAt, updatedAt)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      [c.id, c.name, type, c.color, c.icon, order++, new Date().toISOString(), DEFAULTS_UPDATED_AT]
     );
   }
 }

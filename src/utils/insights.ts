@@ -1,5 +1,4 @@
 import { getDaysInMonth } from 'date-fns/getDaysInMonth';
-import { parseISO } from 'date-fns/parseISO';
 import { startOfMonth } from 'date-fns/startOfMonth';
 import { subMonths } from 'date-fns/subMonths';
 import { Budget, Category, Transaction } from '../types';
@@ -66,7 +65,7 @@ export function spendingPace(transactions: Transaction[], now: Date = new Date()
     const { start, end } = periodInterval('month', monthStart);
     for (const t of transactionsInRange(transactions, start, end)) {
       if (t.type !== 'expense') continue;
-      const day = parseISO(t.date).getDate() - 1;
+      const day = new Date(t.date).getDate() - 1;
       if (day >= 0 && day < days) daily[day] += t.amount;
     }
     let run = 0;

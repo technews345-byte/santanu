@@ -103,7 +103,57 @@ test('account switch clears previous rows and failed clearing retains old owner'
   assert.ok((await sync.readAll('accounts')).length > 0);
   db.runAsync = run;
   assert.equal(await engine.claimLocalDataFor('bob'), 'switched-account');
-  assert.equal((await sync.readAll('accounts')).length, 0);
+  // Bob starts with the defaults, not with Alice's edits and not with nothing.
+  assert.deepEqual((await sync.readAll('accounts')).map((a) => [a.id, a.initialBalance]), [['acc-cash', 0], ['acc-bank', 0]]);
+  assert.ok((await sync.readAll('categories')).length > 20);
+});
+
+test('defaults on a new phone never overwrite the account\'s own copies, and always carry a change time', async () => {
+  const cloud = new Map();
+  const adapter = {
+    pull: async (table) => [...(cloud.get(table)?.values() ?? [])].map((row) => ({ ...row })),
+    push: async (table, rows) => {
+      if (!cloud.has(table)) cloud.set(table, new Map());
+      for (const row of rows) { assert.equal(typeof row.updatedAt, 'string'); cloud.get(table).set(row.id, { ...row }); }
+    },
+  };
+  const old = database();
+  const repos = old.load('src/db/repositories.ts');
+  await old.load('src/sync/engine.ts').runSync(adapter);
+  const cash = (await repos.AccountsRepo.list()).find((a) => a.id === 'acc-cash');
+  await repos.AccountsRepo.upsert({ ...cash, name: 'My Wallet', initialBalance: 5000 });
+  await repos.CategoriesRepo.remove('cat-fuel');
+  await old.load('src/sync/engine.ts').runSync(adapter);
+
+  const fresh = database();
+  await fresh.load('src/sync/engine.ts').runSync(adapter);
+  const restored = (await fresh.load('src/db/repositories.ts').AccountsRepo.list()).find((a) => a.id === 'acc-cash');
+  assert.deepEqual([restored.name, restored.initialBalance], ['My Wallet', 5000]);
+  assert.equal(cloud.get('accounts').get('acc-cash').initialBalance, 5000);
+  assert.ok(cloud.get('categories').get('cat-fuel').deletedAt);
+  assert.ok(!(await fresh.load('src/db/repositories.ts').CategoriesRepo.list()).some((c) => c.id === 'cat-fuel'));
+});
+
+test('a database left without change times by an earlier version is repaired on open', async () => {
+  const { raw, db, load } = database();
+  await load('src/db/client.ts').getDb();
+  raw.exec("UPDATE accounts SET updatedAt = NULL; UPDATE categories SET updatedAt = NULL");
+  const reopened = loader({ 'expo-sqlite': { openDatabaseAsync: async () => db } })('src/db/syncStore.ts');
+  for (const table of ['accounts', 'categories']) {
+    assert.ok((await reopened.readAll(table)).every((row) => typeof row.updatedAt === 'string'));
+  }
+});
+
+test('data kept after deleting the account follows the next sign-in instead of being cleared', async () => {
+  const { load } = database();
+  const sync = load('src/db/syncStore.ts');
+  const engine = load('src/sync/engine.ts');
+  await engine.claimLocalDataFor('alice');
+  await engine.runSync({ pull: async () => [], push: async () => {} });
+  assert.equal(await sync.countPending(), 0);
+  await sync.releaseLocalData(engine.OWNER_KEY);
+  assert.ok(await sync.countPending() > 0);
+  assert.equal(await engine.claimLocalDataFor('alice-again'), 'first-sign-in');
 });
 
 test('cloud pull reads all pages including equal timestamps and old offline uploads', async () => {
@@ -356,4 +406,90 @@ test('attached photos are copied out of the cache once and stay attached if copy
   // Ten kept paths must fit the 6000 characters a synced record allows.
   const longest = `file:///data/user/0/com.santanu.spendly/files/receipts/receipt_${'x'.repeat(24)}.jpeg`;
   assert.ok(JSON.stringify(Array(MAX_ATTACHMENTS).fill(longest)).length <= 6000);
+});
+
+test('holidays: festivals beat a plain Sunday, fixed dates repeat every year, ordinary days have none', () => {
+  const { holidayOn, nextFestival } = loader()('src/utils/holidays.ts');
+  const title = (y, m, d) => holidayOn(new Date(y, m - 1, d, 23, 59))?.title ?? null;
+  assert.match(title(2026, 12, 25), /Christmas/);
+  assert.match(title(2031, 12, 25), /Christmas/);
+  assert.match(title(2026, 12, 27), /Sunday/);
+  assert.match(title(2027, 1, 15), /Magh Bihu/);
+  assert.match(title(2027, 11, 14), /Guru Nanak/); // also a Sunday
+  assert.match(title(2027, 1, 31), /Me-Dam-Me-Phi/); // also a Sunday
+  assert.match(title(2027, 4, 14), /Bohag Bihu/);
+  assert.match(title(2027, 10, 18), /Kati Bihu/);
+  assert.match(title(2029, 12, 2), /Asom Divas/);
+  assert.equal(nextFestival(new Date(2027, 0, 2)).holiday.name, 'Uruka');
+  assert.equal(nextFestival(new Date(2027, 5, 21)), null); // nothing within a month, though Sundays pass
+  assert.equal(title(2028, 1, 15), null); // moving dates are never guessed
+  assert.equal(title(2026, 12, 28), null);
+});
+
+test('notifications: greetings arrive in the morning, stop with the switch, and an unchanged plan is not rescheduled', async () => {
+  const waiting = new Map(); let scheduled = 0; const channels = [];
+  const { rescheduleReminders, planNotifications } = loader({
+    'react-native': { Platform: { OS: 'android' } }, '../store/useReminderStore': {},
+    'expo-notifications': {
+      setNotificationHandler() {}, AndroidImportance: {}, AndroidNotificationVisibility: {}, SchedulableTriggerInputTypes: { DATE: 'date' },
+      setNotificationChannelAsync: async (id) => { channels.push(id); }, deleteNotificationChannelAsync: async () => {},
+      getPermissionsAsync: async () => ({ granted: true }),
+      getAllScheduledNotificationsAsync: async () => [...waiting.keys()].map((identifier) => ({ identifier })),
+      cancelScheduledNotificationAsync: async (id) => { waiting.delete(id); },
+      scheduleNotificationAsync: async (n) => { scheduled++; waiting.set(n.identifier, n); },
+    },
+  })('src/services/reminders.ts');
+  const settings = { enabled: true, hour: 20, minute: 30, language: 'mix' };
+  const plan = planNotifications(settings, [], [], new Date(2026, 11, 25, 10, 0));
+  const greetings = plan.filter((n) => n.channelId === 'holidays');
+  assert.ok(!greetings.some((n) => /Christmas/.test(n.title))); // 9 am has passed
+  for (const name of ['Sunday', 'New Year', 'Magh Bihu', 'Republic Day', 'Saraswati Puja']) assert.ok(greetings.some((n) => n.title.includes(name)), name);
+  assert.ok(greetings.every((n) => n.at.getHours() === 9 && !n.action));
+  assert.equal(plan.filter((n) => n.channelId === 'daily-reminders').length, 14);
+  assert.equal(new Set(plan.map((n) => n.identifier)).size, plan.length);
+  assert.ok(plan.length < 64);
+
+  await rescheduleReminders(settings, [], []);
+  const first = scheduled;
+  assert.ok(first > 14); assert.equal(waiting.size, first); assert.ok(channels.includes('holidays'));
+  await rescheduleReminders(settings, [], []);
+  assert.equal(scheduled, first);
+  await rescheduleReminders({ ...settings, enabled: false }, [], []);
+  assert.equal(waiting.size, 0);
+  await rescheduleReminders(settings, [], []);
+  assert.equal(waiting.size, first);
+});
+
+test('a backup reloads the screens only when the account or its data changed', async () => {
+  let transition = 'same-account', pulled = 0, reloads = 0;
+  const { useAuthStore } = loader({
+    'react-native': { AppState: {} }, '@react-native-async-storage/async-storage': {}, '@react-native-community/netinfo': {},
+    './useStore': { useStore: { getState: () => ({ hydrate: async () => { reloads++; } }) } },
+    '../services/cloudConfig': { isCloudConfigured: true }, '../db/syncStore': { countPending: async () => 0, setMeta: async () => {} },
+    '../sync/engine': { claimLocalDataFor: async () => transition, runSync: async () => ({ pulled, pushed: 0 }) },
+    '../sync/firestoreAdapter': { createFirestoreAdapter: () => ({}) },
+  })('src/store/useAuthStore.ts');
+  useAuthStore.setState({ user: { uid: 'alice' } });
+  const reloadsFor = async () => { reloads = 0; await useAuthStore.getState().syncNow(); assert.equal(useAuthStore.getState().syncState, 'idle'); return reloads; };
+  assert.equal(await reloadsFor(), 0);
+  pulled = 2; assert.equal(await reloadsFor(), 1);
+  pulled = 0; transition = 'switched-account'; assert.equal(await reloadsFor(), 1);
+});
+
+test('reloading unchanged data keeps the rows on screen; a real change replaces them', async () => {
+  const { load, db } = (() => {
+    const d = database();
+    const load = loader({ 'expo-sqlite': { openDatabaseAsync: async () => d.db }, '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } } });
+    return { load, db: d.db };
+  })();
+  const { useStore } = load('src/store/useStore.ts');
+  await useStore.getState().hydrate();
+  assert.equal(useStore.getState().hydrationError, null);
+  const before = useStore.getState();
+  await useStore.getState().hydrate();
+  assert.equal(useStore.getState().accounts, before.accounts);
+  assert.equal(useStore.getState().categories, before.categories);
+  await db.runAsync("UPDATE accounts SET name = 'Purse' WHERE id = 'acc-cash'");
+  await useStore.getState().hydrate();
+  assert.equal(useStore.getState().accounts.find((a) => a.id === 'acc-cash').name, 'Purse');
 });

@@ -77,6 +77,8 @@ Native reminders are scheduled locally over a rolling 14-day horizon. The defaul
 
 Older saved English, Hinglish or mixed message preferences are retained, but the detailed message, time and test-notification controls are no longer shown in Settings. Delivery is controlled by the operating system and needs device testing. In-app save feedback follows the existing stored confirmation preference.
 
+A separate 9 am greeting is scheduled for festivals, holidays and Sundays over the next 60 days, under the same Notifications switch and its own Android channel ("Holidays and Sundays"). Dates are in [`holidays.ts`](../src/utils/holidays.ts): fixed dates repeat every year, while festivals that move are listed for 2027 and need adding for each later year. Home shows today's festival or the next one within 30 days.
+
 ### Reports and sharing
 
 Excel export writes typed transaction rows into an `.xlsx` workbook, retaining notes as text even if they begin with formula-like characters. PDF export escapes user text, includes formatted summaries/category information and limits the detailed transaction table to the 500 most recent entries. Excel is the path for the complete exported transaction set.

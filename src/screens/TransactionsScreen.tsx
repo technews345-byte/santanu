@@ -1,5 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useCallback, useDeferredValue, useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '../theme/type';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,7 +7,6 @@ import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
 import { format } from 'date-fns/format';
-import { parseISO } from 'date-fns/parseISO';
 import { Screen } from '../components/Screen';
 import { Pill } from '../components/Pill';
 import { CategoryIcon } from '../components/CategoryIcon';
@@ -177,6 +176,57 @@ export default function TransactionsScreen() {
     />
   );
 
+  // Kept between renders, so typing a search or opening a sheet leaves the
+  // rows already on screen alone.
+  const renderItem = useCallback(({ item }: { item: Transaction }) => {
+    const cat = categoryById.get(item.categoryId ?? '');
+    const account = accountById.get(item.accountId);
+    const toAccount = item.toAccountId ? accountById.get(item.toAccountId) : null;
+    const row = (
+      <GlassPressable
+        feedback="press"
+        level="row"
+        blur={false}
+        // The delete and edit panels live behind this row; translucent
+        // glass would leave them showing through at rest.
+        opaque
+        borderRadius={radius.lg}
+        style={styles.txnRowOuter}
+        contentStyle={styles.txnRow}
+        onPress={() => (selectionMode ? toggleSelected(item.id) : navigation.navigate('TransactionEntry', { transactionId: item.id }))}
+        onLongPress={() => {
+          setSelectionMode(true);
+          toggleSelected(item.id);
+        }}
+      >
+        {selectionMode && (
+          <Ionicons
+            name={selectedIds.includes(item.id) ? 'checkmark-circle' : 'ellipse-outline'}
+            size={20}
+            color={selectedIds.includes(item.id) ? theme.tint : theme.textTertiary}
+          />
+        )}
+        <CategoryIcon icon={(cat?.icon as any) ?? 'swap-horizontal-outline'} />
+        <View style={styles.txnMeta}>
+          <Text style={[styles.txnTitle, { color: theme.text }]} numberOfLines={1}>
+            {item.note || cat?.name || 'Transfer'}
+          </Text>
+          <Text style={[styles.txnSub, { color: theme.textTertiary }]}>
+            {toAccount ? `${account?.name} → ${toAccount.name}` : account?.name} ·{' '}
+            {format(new Date(item.date), 'MMM d, h:mm a')}
+          </Text>
+        </View>
+        <AmountText amount={item.amount} type={item.type} currency={item.currency} />
+      </GlassPressable>
+    );
+    if (selectionMode) return row;
+    return (
+      <Swipeable renderRightActions={(progress) => renderRightActions(item, progress)} renderLeftActions={(progress) => renderLeftActions(item, progress)}>
+        {row}
+      </Swipeable>
+    );
+  }, [categoryById, accountById, selectionMode, selectedIds, theme, navigation, removeTransaction]);
+
   return (
     <>
       <Screen>
@@ -246,54 +296,7 @@ export default function TransactionsScreen() {
           ListEmptyComponent={scoped.length === 0
             ? <EmptyState icon="receipt-outline" title="No transactions yet" subtitle="Tap + to add your first transaction" />
             : <EmptyState icon="filter-outline" title={searchPending ? "Updating results…" : "No matching transactions"} subtitle="Try another search or adjust your filters" />}
-          renderItem={({ item }) => {
-            const cat = categoryById.get(item.categoryId ?? '');
-            const account = accountById.get(item.accountId);
-            const toAccount = item.toAccountId ? accountById.get(item.toAccountId) : null;
-            const row = (
-              <GlassPressable
-                feedback="press"
-                level="row"
-                blur={false}
-                // The delete and edit panels live behind this row; translucent
-                // glass would leave them showing through at rest.
-                opaque
-                borderRadius={radius.lg}
-                style={styles.txnRowOuter}
-                contentStyle={styles.txnRow}
-                onPress={() => (selectionMode ? toggleSelected(item.id) : navigation.navigate('TransactionEntry', { transactionId: item.id }))}
-                onLongPress={() => {
-                  setSelectionMode(true);
-                  toggleSelected(item.id);
-                }}
-              >
-                {selectionMode && (
-                  <Ionicons
-                    name={selectedIds.includes(item.id) ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={20}
-                    color={selectedIds.includes(item.id) ? theme.tint : theme.textTertiary}
-                  />
-                )}
-                <CategoryIcon icon={(cat?.icon as any) ?? 'swap-horizontal-outline'} />
-                <View style={styles.txnMeta}>
-                  <Text style={[styles.txnTitle, { color: theme.text }]} numberOfLines={1}>
-                    {item.note || cat?.name || 'Transfer'}
-                  </Text>
-                  <Text style={[styles.txnSub, { color: theme.textTertiary }]}>
-                    {toAccount ? `${account?.name} → ${toAccount.name}` : account?.name} ·{' '}
-                    {format(parseISO(item.date), 'MMM d, h:mm a')}
-                  </Text>
-                </View>
-                <AmountText amount={item.amount} type={item.type} currency={item.currency} />
-              </GlassPressable>
-            );
-            if (selectionMode) return row;
-            return (
-              <Swipeable renderRightActions={(progress) => renderRightActions(item, progress)} renderLeftActions={(progress) => renderLeftActions(item, progress)}>
-                {row}
-              </Swipeable>
-            );
-          }}
+          renderItem={renderItem}
         />
 
         {selectionMode ? (

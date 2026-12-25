@@ -8,20 +8,31 @@ import { startOfYear } from 'date-fns/startOfYear';
 import { endOfYear } from 'date-fns/endOfYear';
 import { subMonths } from 'date-fns/subMonths';
 import { format } from 'date-fns/format';
-import { isWithinInterval } from 'date-fns/isWithinInterval';
-import { parseISO } from 'date-fns/parseISO';
 import { Account, Budget, PeriodKey, Transaction } from '../types';
 
 export const DEFAULT_CURRENCY = 'INR';
 
-export function formatCurrency(amount: number, currency: string = DEFAULT_CURRENCY): string {
-  try {
-    return new Intl.NumberFormat('en-IN', {
+const formatters = new Map<string, Intl.NumberFormat>();
+
+/** Building a formatter costs far more than using one, and every amount on screen needs one. */
+export function currencyFormatter(currency: string, digits: number): Intl.NumberFormat {
+  const key = `${currency}:${digits}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    });
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+export function formatCurrency(amount: number, currency: string = DEFAULT_CURRENCY): string {
+  try {
+    return currencyFormatter(currency, 2).format(amount);
   } catch {
     return `${amount.toFixed(2)} ${currency}`;
   }
@@ -42,10 +53,11 @@ export function periodInterval(period: PeriodKey, anchor: Date = new Date()) {
 }
 
 export function transactionsInRange(transactions: Transaction[], start: Date, end: Date): Transaction[] {
-  return transactions.filter((t) => {
-    const d = parseISO(t.date);
-    return isWithinInterval(d, { start, end });
-  });
+  // Dates are stored as UTC ISO strings, which sort as text in time order.
+  // Parsing each one instead made every total on Home wait on thousands of dates.
+  const from = start.toISOString();
+  const to = end.toISOString();
+  return transactions.filter((t) => t.date >= from && t.date <= to);
 }
 
 export function accountBalance(account: Account, transactions: Transaction[]): number {
@@ -84,17 +96,18 @@ export function groupByRelativeDate(transactions: Transaction[]): { title: strin
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
 
-  const groups = new Map<string, Transaction[]>();
+  // Keyed by the start of the day, so each day's title is written once.
+  const groups = new Map<number, Transaction[]>();
   for (const t of transactions) {
-    const d = startOfDay(parseISO(t.date));
-    let key: string;
-    if (d.getTime() === today.getTime()) key = 'Today';
-    else if (d.getTime() === yesterday.getTime()) key = 'Yesterday';
-    else key = format(d, 'MMMM d, yyyy');
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(t);
+    const key = new Date(t.date).setHours(0, 0, 0, 0);
+    const group = groups.get(key);
+    if (group) group.push(t);
+    else groups.set(key, [t]);
   }
-  return Array.from(groups.entries()).map(([title, data]) => ({ title, data }));
+  return Array.from(groups.entries()).map(([key, data]) => ({
+    title: key === today.getTime() ? 'Today' : key === yesterday.getTime() ? 'Yesterday' : format(key, 'MMMM d, yyyy'),
+    data,
+  }));
 }
 
 export function monthKeyFor(date: Date = new Date()): string {

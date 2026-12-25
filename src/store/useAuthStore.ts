@@ -7,7 +7,7 @@ import { useStore } from './useStore';
 import { isCloudConfigured } from '../services/cloudConfig';
 import type { AuthUser } from '../services/auth';
 import type { SyncState } from '../sync/engine';
-import { countPending, getMeta, setMeta } from '../db/syncStore';
+import { countPending, getMeta, releaseLocalData, setMeta } from '../db/syncStore';
 import { OWNER_KEY } from '../sync/engine';
 
 const GUEST_ACK_KEY = 'auth:guestAcknowledged';
@@ -135,20 +135,20 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
         const { runSync, claimLocalDataFor } = require('../sync/engine') as typeof import('../sync/engine');
         const { createFirestoreAdapter } = require('../sync/firestoreAdapter') as typeof import('../sync/firestoreAdapter');
         if (!current()) return;
-        await claimLocalDataFor(user.uid);
+        const transition = await claimLocalDataFor(user.uid);
         ownerUid = user.uid;
-        if (!current()) return;
-        // Refresh before network access: an offline failure must not leave
-        // another account's records visible under this account's identity.
-        await useStore.getState().hydrate();
+        // Refresh before anything else: neither an offline failure nor another
+        // sign-in may leave the previous account's records on screen. Only a
+        // switch changes them; reloading on every backup made each save stutter.
+        if (transition === 'switched-account') await useStore.getState().hydrate();
         if (!current()) return;
         set({ switchingAccount: false });
-        await runSync(createFirestoreAdapter(user.uid), current);
+        const { pulled } = await runSync(createFirestoreAdapter(user.uid), current);
         if (!current()) return;
         const now = new Date().toISOString();
         await setMeta(LAST_SYNC_KEY, now);
         set({ syncState: 'idle', lastSyncedAt: now, pendingCount: await countPending() });
-        await useStore.getState().hydrate();
+        if (pulled > 0) await useStore.getState().hydrate();
       } catch (error: any) {
         if (!current()) return;
         const offline = /network|offline|unavailable/i.test(String(error?.message ?? error));
@@ -170,6 +170,10 @@ export const useAuthStore = create<AuthStoreState>((set, get) => ({
       if (syncTask) await syncTask;
       const { deleteAccount } = require('../services/auth') as typeof import('../services/auth');
       await deleteAccount();
+      // Signing in again, even with the same Google account, makes a new one:
+      // still owned by the old, the entries kept here would be cleared.
+      await releaseLocalData(OWNER_KEY);
+      ownerUid = null;
       set({ user: null, syncState: 'idle', switchingAccount: false });
     } finally {
       deletingAccount = false;

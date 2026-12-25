@@ -1,4 +1,4 @@
-import { DEFAULT_CURRENCY } from './finance';
+import { currencyFormatter, DEFAULT_CURRENCY } from './finance';
 
 /** A real minus sign: a hyphen is shorter and sits lower than the digits. */
 export const MINUS = '−';
@@ -23,12 +23,7 @@ export function formatMoney(
   const digits = whole ? 0 : 2;
   let body: string;
   try {
-    body = new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(whole ? Math.round(abs) : abs);
+    body = currencyFormatter(currency, digits).format(whole ? Math.round(abs) : abs);
   } catch {
     body = `${abs.toFixed(digits)} ${currency}`;
   }

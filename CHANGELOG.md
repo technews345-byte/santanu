@@ -9,6 +9,13 @@ This changelog separates the current UI/responsiveness update from capabilities 
 - Keep saved category icons, colors, transactions, budgets and app identity unchanged.
 - Ads come from the new AdMob app: a banner at the end of Home, and an interstitial after saving a transaction, at most once every 3 minutes. App-open ads are removed.
 - Daily reminders arrive at the set time: the app may now schedule exact alarms, so Android no longer holds the reminder back for battery saving. The notification icon is the new rounded R.
+- 25 December 2026:
+  - Holiday greetings: a 9 am notification on festivals, holidays and Sundays, including Assamese festivals, and the same on Home. Moving dates are listed for 2027.
+  - Untouched default accounts and categories no longer win over the account's own copies when signing in on a new phone or after a reinstall.
+  - Signing in with a different Google account restores the defaults instead of leaving none; defaults left without a change time, which blocked every backup, are repaired on open.
+  - Entries kept after deleting an account belong to the next sign-in instead of being cleared.
+  - Date ranges compare stored dates as text and currency formatters are reused (about 115 ms to 6 ms for the same totals over 5,000 entries, measured in Node). Backups reload the screens only when something changed; list rows, the navigator and the notification schedule are left alone when nothing changed for them.
+  - The build no longer leaves its GitHub token on disk while installing packages. Dependencies updated.
 - Security review (10 November 2026), see [SECURITY.md](SECURITY.md):
   - Turning the biometric lock off now needs the fingerprint/face/passcode check itself.
   - While the lock is on, Android keeps Raahi out of screenshots and blanks it in the recent-apps preview, which used to show balances past the lock.

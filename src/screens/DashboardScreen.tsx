@@ -1,5 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { Text } from '../theme/type';
 import { HeroCard, HeroTransitionContainer, HeroDetail } from '../components/glass/HeroTransitionContainer';
@@ -40,6 +40,7 @@ import {
   transactionsInRange,
 } from '../utils/finance';
 import { budgetRows, budgetTotals, spendingPace, spendWindows } from '../utils/insights';
+import { holidayOn, nextFestival } from '../utils/holidays';
 import { formatCompact, formatMoney } from '../utils/money';
 import { PeriodKey, Transaction } from '../types';
 
@@ -97,6 +98,14 @@ export default function DashboardScreen() {
   }, [activeAccount, accounts, transactions]);
 
   const today = format(new Date(), 'yyyy-MM-dd');
+  // Today's festival, or the next one on its way, in place of the tagline.
+  const tagline = useMemo(() => {
+    const now = new Date();
+    const holiday = holidayOn(now);
+    if (holiday) return holiday.title;
+    const next = nextFestival(now);
+    return next ? `Next: ${next.holiday.name} · ${format(next.date, 'EEE, d MMM')}` : 'Track. Plan. Save. Live Better.';
+  }, [today]);
   const { start, end } = useMemo(() => periodInterval(period), [period, today]);
   const periodTxns = useMemo(() => transactionsInRange(scoped, start, end), [scoped, start, end]);
   const { income, expense, investment, net } = useMemo(() => summarize(periodTxns), [periodTxns]);
@@ -104,6 +113,40 @@ export default function DashboardScreen() {
   const recentSections = useMemo(() => groupByRelativeDate(scoped.slice(0, 60)), [scoped]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const accountMap = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+
+  // Kept between renders, so changing the period redraws the figures and not
+  // every row below them.
+  const renderItem = useCallback(({ item }: { item: Transaction }) => {
+    const cat = categoryMap.get(item.categoryId ?? '');
+    const account = accountMap.get(item.accountId);
+    const toAccount = item.toAccountId ? accountMap.get(item.toAccountId) : null;
+    return (
+      <GlassPressable
+        level="row"
+        feedback="press"
+        blur={false}
+        borderRadius={radius.lg}
+        style={styles.txnRowOuter}
+        contentStyle={styles.txnRow}
+        onPress={() => navigation.navigate('TransactionEntry', { transactionId: item.id })}
+      >
+        <CategoryIcon
+          icon={(cat?.icon as any) ?? (item.type === 'transfer' ? 'swap-horizontal-outline' : 'help-outline')}
+          size={42}
+        />
+        <View style={styles.txnMeta}>
+          <Text style={[styles.txnTitle, { color: theme.text }]} numberOfLines={1}>
+            {item.note || cat?.name || (item.type === 'transfer' ? 'Transfer' : 'Uncategorized')}
+          </Text>
+          <Text style={[styles.txnSub, { color: theme.textTertiary }]} numberOfLines={1}>
+            {format(new Date(item.date), 'd MMM, h:mm a')}
+            {toAccount ? ` · ${account?.name} → ${toAccount.name}` : account ? ` · ${account.name}` : ''}
+          </Text>
+        </View>
+        <AmountText amount={item.amount} type={item.type} currency={item.currency} style={styles.txnAmount} />
+      </GlassPressable>
+    );
+  }, [categoryMap, accountMap, theme, navigation]);
 
   return (
     <HeroTransitionContainer renderDetail={(detail, close) => <DashboardDetail detail={detail} close={close} transactions={scoped} balance={balance} visible={balanceVisible} />}>
@@ -131,7 +174,7 @@ export default function DashboardScreen() {
             </View>
             <Animated.View style={{ transform: [{ translateY: reduced ? 0 : scrollY.interpolate({ inputRange: [-100, 0, 220], outputRange: [-40, 0, 88], extrapolate: 'clamp' }) }] }}>
               <Text style={[styles.greeting, { color: theme.text }]}>{greeting(user)}</Text>
-              <Text style={[styles.tagline, { color: theme.textSecondary }]}>Track. Plan. Save. Live Better.</Text>
+              <Text style={[styles.tagline, { color: theme.textSecondary }]}>{tagline}</Text>
             </Animated.View>
             <GlassPressable level="control" blur={false} borderRadius={24} style={styles.switcher}
               contentStyle={styles.switcherInner} onPress={() => setSwitcherOpen(true)} accessibilityLabel="Switch account">
@@ -182,37 +225,10 @@ export default function DashboardScreen() {
         renderSectionHeader={({ section }) => (
           <Text style={[styles.dateHeader, { color: theme.textTertiary }]}>{section.title}</Text>
         )}
-        renderItem={({ item }) => {
-          const cat = categoryMap.get(item.categoryId ?? '');
-          const account = accountMap.get(item.accountId);
-          const toAccount = item.toAccountId ? accountMap.get(item.toAccountId) : null;
-          return (
-            <GlassPressable
-              level="row"
-              feedback="press"
-              blur={false}
-              borderRadius={radius.lg}
-              style={styles.txnRowOuter}
-              contentStyle={styles.txnRow}
-              onPress={() => navigation.navigate('TransactionEntry', { transactionId: item.id })}
-            >
-              <CategoryIcon
-                icon={(cat?.icon as any) ?? (item.type === 'transfer' ? 'swap-horizontal-outline' : 'help-outline')}
-                size={42}
-              />
-              <View style={styles.txnMeta}>
-                <Text style={[styles.txnTitle, { color: theme.text }]} numberOfLines={1}>
-                  {item.note || cat?.name || (item.type === 'transfer' ? 'Transfer' : 'Uncategorized')}
-                </Text>
-                <Text style={[styles.txnSub, { color: theme.textTertiary }]} numberOfLines={1}>
-                  {format(new Date(item.date), 'd MMM, h:mm a')}
-                  {toAccount ? ` · ${account?.name} → ${toAccount.name}` : account ? ` · ${account.name}` : ''}
-                </Text>
-              </View>
-              <AmountText amount={item.amount} type={item.type} currency={item.currency} style={styles.txnAmount} />
-            </GlassPressable>
-          );
-        }}
+        renderItem={renderItem}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        windowSize={9}
         ListFooterComponent={<AdBanner />}
         ListEmptyComponent={<EmptyState icon="receipt-outline" title="No transactions yet" subtitle="Tap + to add your first transaction" />}
       />

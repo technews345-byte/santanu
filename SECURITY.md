@@ -1,3 +1,31 @@
+# Raahi re-check — 25 December 2026
+
+A second pass over authentication, sync, storage, rules, exports, permissions,
+the build workflow, dependencies, the published APK and the git history.
+Nothing here was run on a physical phone.
+
+## Fixed
+
+| Finding | Severity | Fix |
+| --- | --- | --- |
+| Defaults seeded on a fresh install were stamped with the current time, so on sign-in they replaced the account's renamed accounts, opening balances and deleted categories in the cloud | Data loss | Defaults carry the oldest possible change time; any real edit wins |
+| Switching Google account left no accounts or categories; after a restart the defaults came back without a change time, which the rules reject, and every later backup failed | Data loss | Defaults restored in the same transaction as the clear; missing change times repaired on open |
+| After deleting an account, signing in again cleared the entries the app had promised to keep | Data loss | The kept entries are released from the deleted account and upload with the next sign-in |
+| The build job left a token that can write to the repository on disk while package install scripts ran | Low | `persist-credentials: false` on checkout |
+| New dependency advisories since November: 14 (2 critical, 4 high) | Dependency | Lockfile updated: 7 remain (2 high, 5 moderate). The affected packages (`domutils`, `css-select`, `css-what`, `minimatch`) are not in the Android bundle |
+
+## Checked
+
+- **Live Firestore** refuses reads without sign-in (HTTP 403 on two paths). This shows it is not open to the public; it does not show that the published rules match `firestore.rules`.
+- **Git history:** no API keys, private keys or tokens on this branch or `main`.
+- **Published APK (d059e7c):** not debuggable, backup off, expected permissions and AdMob IDs. Still signed with the public **debug key**.
+
+## Still open
+
+The list under the November review below still applies: the signing key first, then confirming the published rules.
+
+---
+
 # Raahi security review — 10 November 2026
 
 Reviewed Raahi 1.0.4 (formerly Spendly) on `claude/expense-budget-app-vdww3s`:

@@ -11,6 +11,17 @@ const ACTIVE_ACCOUNT_KEY = 'settings:activeAccountId';
 const BALANCE_VISIBLE_KEY = 'settings:balanceVisible';
 const BIOMETRIC_KEY = 'settings:biometricLockEnabled';
 
+/** The rows already on screen when a reload read the same ones back, so nothing redraws. */
+function keep<T extends object>(shown: T[], loaded: T[]): T[] {
+  const same = shown.length === loaded.length && loaded.every((row, i) =>
+    (Object.keys(row) as (keyof T)[]).every((key) => {
+      const a = shown[i][key];
+      const b = row[key];
+      return a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, n) => v === b[n]));
+    }));
+  return same ? shown : loaded;
+}
+
 interface StoreState {
   hydrated: boolean;
   hydrationError: string | null;
@@ -81,11 +92,12 @@ export const useStore = create<StoreState>((set, get) => ({
         loaded = await load();
       }
       const [accounts, categories, transactions, budgets, storedActive, storedVisible, storedBiometric] = loaded;
+      const shown = get();
       set({
-        accounts,
-        categories,
-        transactions,
-        budgets,
+        accounts: keep(shown.accounts, accounts),
+        categories: keep(shown.categories, categories),
+        transactions: keep(shown.transactions, transactions),
+        budgets: keep(shown.budgets, budgets),
         activeAccountId: accounts.some((a) => a.id === storedActive) ? storedActive : null,
         balanceVisible: storedVisible === null ? true : storedVisible === 'true',
         biometricLockEnabled: storedBiometric === 'true',

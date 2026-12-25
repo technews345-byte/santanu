@@ -1,4 +1,4 @@
-import { getDb } from './client';
+import { getDb, seedIfEmpty } from './client';
 import { SyncRecord } from '../sync/merge';
 
 export const SYNCED_TABLES = ['accounts', 'categories', 'transactions', 'budgets'] as const;
@@ -110,5 +110,21 @@ export async function clearLocalData(): Promise<void> {
       await db.runAsync(`DELETE FROM ${table}`);
       await db.runAsync('DELETE FROM meta WHERE key = ?', [`cursor:${table}`]);
     }
+    // The next account starts as a fresh install does. Anything it already
+    // has in the cloud is newer than these defaults and replaces them.
+    await seedIfEmpty(db);
+  });
+}
+
+/**
+ * Used once an account has been deleted: what stays on this phone belongs to
+ * no account, so whoever signs in next brings it along and uploads all of it,
+ * as they would after using the app as a guest.
+ */
+export async function releaseLocalData(ownerKey: string): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    for (const table of SYNCED_TABLES) await db.runAsync(`UPDATE ${table} SET dirty = 1`);
+    await db.runAsync('DELETE FROM meta WHERE key = ?', [ownerKey]);
   });
 }

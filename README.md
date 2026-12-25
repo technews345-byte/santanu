@@ -28,6 +28,23 @@ Raahi's sculpted white **R** has cyan and violet highlights on a blue-purple bac
 
 Version **1.0.4** brings the Budgets tab's clean outline category icons to category lists, transaction entry, activity and analytics while preserving saved icons, colors and budget progress. Version **1.0.3** centers the splash, prevents the lock screen showing through during loading, and preserves biometric authentication when enabled. Version **1.0.2** introduced the Raahi name, full-edge blue background, simpler touch feedback, cleaner Activity card corners, and a single Notifications switch. See [CHANGELOG.md](CHANGELOG.md) for the full history.
 
+## What's new and fixed — 25 December 2026
+
+**New**
+- **Holiday greetings.** A 9 am notification says what day it is: "It's Magh Bihu", "It's Christmas", "It's Sunday". Assamese festivals and observances are included (Uruka, Magh, Bohag and Kati Bihu, Me-Dam-Me-Phi, Ali-Aye-Ligang, Lachit Divas, Asom Divas and more).
+- **The same on Home.** The line under the greeting shows today's festival, or the next one within a month.
+
+**Data safety**
+- **New phone or reinstall.** Signing in no longer replaces your backed-up Cash and Bank accounts and default categories with blank ones, or brings back defaults you deleted.
+- **Changing Google account.** The new account starts with the default accounts and categories. It used to start with none, and its backups then failed.
+- **After deleting your account,** entries kept on the phone stay when you sign in again.
+
+**Smoother**
+- Totals and date groups are worked out about 20 times faster with a large history (measured on a computer with 5,000 entries).
+- A backup no longer reloads every screen, and lists redraw only the rows that changed.
+
+Festival dates that move each year are included for 2027. The Eid dates depend on the moon and can shift by a day.
+
 ## What's fixed — 10 November 2026
 
 A full review of security, code and UI in the current 1.0.4 build. Details are in [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
@@ -197,7 +214,7 @@ The existing workflow falls back to the public debug key, with a warning, if pri
 | Command | Coverage |
 | --- | --- |
 | `npm run typecheck` | TypeScript checks |
-| `npm test` | 17 regression tests: calculations, persistence, recurrence, sync races, session storage, exports, startup/re-locking, the lock switch and receipt photo storage |
+| `npm test` | 24 regression tests: calculations, persistence, recurrence, sync races, restoring on a new phone, account changes, session storage, exports, startup/re-locking, the lock switch, receipt photo storage, holidays and notification scheduling |
 | `npm run test:ui` | 11 interaction tests: ledger behavior, swipe actions, navigation, reduced motion, sheets, notifications, press feedback and splash startup |
 | `npm run test:rules` | Firestore rules suite; requires the appropriate emulator setup |
 

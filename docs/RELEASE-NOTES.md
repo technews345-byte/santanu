@@ -8,6 +8,23 @@
 - **Raahi-1.0.4-APK-and-Source.zip** — the APK together with the full source.
 - **SHA256SUMS.txt** — checksum to verify the APK.
 
+### What's new and fixed — 25 December 2026
+
+**New**
+- **Holiday greetings.** A 9 am notification says what day it is: "It's Magh Bihu", "It's Christmas", "It's Sunday". Assamese festivals and observances are included (Uruka, Magh, Bohag and Kati Bihu, Me-Dam-Me-Phi, Ali-Aye-Ligang, Lachit Divas, Asom Divas and more).
+- **The same on Home.** The line under the greeting shows today's festival, or the next one within a month.
+
+**Data safety**
+- **New phone or reinstall.** Signing in no longer replaces your backed-up Cash and Bank accounts and default categories with blank ones, or brings back defaults you deleted.
+- **Changing Google account.** The new account starts with the default accounts and categories. It used to start with none, and its backups then failed.
+- **After deleting your account,** entries kept on the phone stay when you sign in again.
+
+**Smoother**
+- Totals and date groups are worked out about 20 times faster with a large history (measured on a computer with 5,000 entries).
+- A backup no longer reloads every screen, and lists redraw only the rows that changed.
+
+Festival dates that move each year are included for 2027. The Eid dates depend on the moon and can shift by a day.
+
 ### What's fixed — 10 November 2026
 
 A full review of security, code and UI. Details: [SECURITY.md](https://github.com/technews345-byte/santanu/blob/claude/expense-budget-app-vdww3s/SECURITY.md).
